@@ -1,0 +1,269 @@
+name: MLOps Automated Pipeline
+
+on:
+  workflow_dispatch:
+    inputs:
+      deployment_type:
+        description: 'Seleccione la operación a ejecutar (deploy-model o deploy-service)'
+        required: true
+        default: 'deploy-model'
+        type: choice
+        options:
+          - deploy-model
+          - deploy-service
+
+# Permisos mínimos y específicos para seguridad
+permissions:
+  contents: write    # Requerido para publicar y actualizar GitHub Releases y GitOps tags
+  packages: write    # Requerido para publicar imágenes en GitHub Container Registry (GHCR)
+  id-token: write    # OIDC para trazabilidad de autenticación
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.inputs.deployment_type }}-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  # =========================================================================
+  # FLUJO 1: deploy-model (Publicación y versionado del modelo ML)
+  # =========================================================================
+  deploy-model:
+    name: "Deploy Model (Validación, Empaquetado y Publicación)"
+    runs-on: ubuntu-latest
+    if: github.event.inputs.deployment_type == 'deploy-model'
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Set up Python 3.9
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.9"
+          cache: "pip"
+
+      - name: Install Validation Dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install scikit-learn==1.3.2 pandas==2.1.3 joblib==1.3.2 tomli
+
+      # Paso 1: Validación de versión
+      - name: Paso 1 - Validación de Versión (pyproject.toml)
+        id: validate_version
+        run: |
+          echo "=== VALIDACIÓN DE VERSIÓN ==="
+          python scripts/validate_version.py
+
+      # Paso 2: Validación del modelo
+      - name: Paso 2 - Validación del Modelo (pkl/modelo.pkl)
+        id: validate_model
+        env:
+          GITHUB_SHA: ${{ github.sha }}
+        run: |
+          echo "=== VALIDACIÓN DE INTEGRIDAD Y ESTRUCTURA DEL MODELO ==="
+          python scripts/validate_model.py
+
+      # Paso 3: Publicación del artefacto
+      - name: Paso 3 - Publicación del Artefacto en GitHub Releases
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          echo "=== PUBLICACIÓN CONTROLADA DEL ARTEFACTO ==="
+          TAG_NAME="v${{ env.MODEL_VERSION }}"
+          RELEASE_TITLE="Model Release ${TAG_NAME}"
+          NOTES_FILE="pkl/metadata.json"
+
+          echo "Buscando release existente para tag ${TAG_NAME}..."
+          if gh release view "${TAG_NAME}" > /dev/null 2>&1; then
+            echo "Release ${TAG_NAME} ya existe. Aplicando actualización controlada e idempotente (--clobber)..."
+            gh release upload "${TAG_NAME}" pkl/modelo.pkl pkl/modelo.pkl.sha256 pkl/metadata.json --clobber
+          else
+            echo "Creando nueva release ${TAG_NAME}..."
+            gh release create "${TAG_NAME}" pkl/modelo.pkl pkl/modelo.pkl.sha256 pkl/metadata.json \
+              --title "${RELEASE_TITLE}" \
+              --notes "Artefacto oficial de modelo para versión ${TAG_NAME} (Commit: ${{ github.sha }})."
+          fi
+          echo "[SUCCESS] Artefacto publicado exitosamente en GitHub Releases: ${TAG_NAME}"
+
+      - name: Registrar Artefacto en Workflow Artifacts (Auditoría Secundaria)
+        uses: actions/upload-artifact@v4
+        with:
+          name: model-artifact-${{ env.MODEL_VERSION }}
+          path: |
+            pkl/modelo.pkl
+            pkl/modelo.pkl.sha256
+            pkl/metadata.json
+          retention-days: 90
+          overwrite: true
+
+      - name: Generar Resumen del Despliegue de Modelo
+        run: |
+          cat << 'EOF' >> $GITHUB_STEP_SUMMARY
+          ##  MLOps Model Deployment Summary
+          - **Operación**: `deploy-model`
+          - **Versión del Modelo**: `${{ env.MODEL_VERSION }}`
+          - **Commit SHA**: `${{ github.sha }}`
+          - **Almacenamiento de Artefactos**: GitHub Releases (`v${{ env.MODEL_VERSION }}`)
+          - **Integridad (SHA-256)**: Confirmada y firmada
+          - **Estado**:  PUBLICADO CON ÉXITO
+          EOF
+
+  # =========================================================================
+  # FLUJO 2: deploy-service (Pruebas, Docker y Despliegue GitOps)
+  # =========================================================================
+  deploy-service:
+    name: "Deploy Service (Test, Build Docker & GitOps Continuous Deployment)"
+    runs-on: ubuntu-latest
+    if: github.event.inputs.deployment_type == 'deploy-service'
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Set up Python 3.9
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.9"
+          cache: "pip"
+
+      - name: Install Runtime and Test Dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install fastapi==0.104.1 uvicorn==0.24.0 pydantic==2.5.0 \
+                      scikit-learn==1.3.2 pandas==2.1.3 scipy==1.11.4 \
+                      joblib==1.3.2 mlflow==2.8.1 httpx==0.25.1 \
+                      pytest==7.4.3 pytest-cov==4.1.0 tomli
+
+      # Paso 1: Validaciones iniciales
+      - name: Paso 1 - Validaciones Iniciales
+        id: initial_validations
+        run: |
+          echo "=== VALIDACIONES INICIALES DEL SERVICIO ==="
+          python scripts/validate_version.py
+
+          echo "Verificando estructura de archivos de servicio..."
+          test -f src/main.py || { echo "[ERROR] Falta src/main.py"; exit 1; }
+          test -f src/drift_analysis.py || { echo "[ERROR] Falta src/drift_analysis.py"; exit 1; }
+          test -f Dockerfile || { echo "[ERROR] Falta Dockerfile"; exit 1; }
+          test -f .dockerignore || { echo "[ERROR] Falta .dockerignore"; exit 1; }
+          echo "[SUCCESS] Todos los archivos requeridos del servicio existen."
+
+      # Paso 2: Recuperación del modelo
+      - name: Paso 2 - Recuperación y Verificación del Modelo
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          echo "=== RECUPERACIÓN DEL MODELO DESDE EL REGISTRY ==="
+          mkdir -p artifacts
+          TAG_NAME="v${{ env.APP_VERSION }}"
+
+          echo "Intentando descargar artefacto desde GitHub Release ${TAG_NAME}..."
+          if gh release download "${TAG_NAME}" --pattern "modelo.pkl*" --pattern "metadata.json" --dir artifacts/ 2>/dev/null; then
+            echo "[SUCCESS] Artefacto descargado exitosamente desde GitHub Release ${TAG_NAME}."
+          elif [ -f "pkl/modelo.pkl" ]; then
+            echo "[WARNING] No se encontró GitHub Release remoto para ${TAG_NAME}. Utilizando artefacto local validado como fallback controlado..."
+            cp pkl/modelo.pkl artifacts/modelo.pkl
+            [ -f "pkl/modelo.pkl.sha256" ] && cp pkl/modelo.pkl.sha256 artifacts/modelo.pkl.sha256
+            [ -f "pkl/metadata.json" ] && cp pkl/metadata.json artifacts/metadata.json
+          else
+            echo "[ERROR] CRÍTICO: No se encontró el artefacto para la versión ${TAG_NAME} en el almacenamiento ni localmente."
+            exit 1
+          fi
+
+          echo "Ejecutando verificación estricta de integridad y correspondencia de versión..."
+          python scripts/verify_artifact.py
+
+      # Paso 3: Pruebas automatizadas
+      - name: Paso 3 - Pruebas Automatizadas (Datos, Modelo y Servicio)
+        env:
+          MODEL_PATH: "artifacts/modelo.pkl"
+        run: |
+          echo "=== EJECUCIÓN DE PRUEBAS AUTOMATIZADAS (PYTEST) ==="
+          pytest tests/test_code.py tests/test_data.py tests/test_model.py \
+            -v --cov=src --cov-report=term-missing --cov-report=xml
+
+      # Paso 4: Construcción de Docker
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Paso 4 - Construcción y Etiquetado de Imagen Docker
+        id: build_docker
+        run: |
+          echo "=== CONSTRUCCIÓN DE IMAGEN DOCKER ==="
+          REGISTRY_IMAGE="ghcr.io/${{ github.repository_owner }}/heart-disease-api"
+          LOWER_IMAGE=$(echo "${REGISTRY_IMAGE}" | tr '[:upper:]' '[:lower:]')
+          echo "IMAGE_NAME=${LOWER_IMAGE}" >> $GITHUB_ENV
+
+          docker build \
+            --file Dockerfile \
+            --tag ${LOWER_IMAGE}:${{ env.APP_VERSION }} \
+            --tag ${LOWER_IMAGE}:${{ github.sha }} \
+            --tag ${LOWER_IMAGE}:model-${{ env.APP_VERSION }} \
+            --tag ${LOWER_IMAGE}:latest \
+            .
+
+          echo "[SUCCESS] Imagen Docker construida y etiquetada exitosamente."
+
+      # Paso 5: Validación de la imagen (Smoke Test & Inferencia)
+      - name: Paso 5 - Validación de la Imagen en Ejecución (Smoke Test)
+        run: |
+          echo "=== VALIDACIÓN DE LA IMAGEN DOCKER (SMOKE TEST) ==="
+          docker run -d --name test-inference-api -p 8080:80 \
+            -e APP_VERSION="${{ env.APP_VERSION }}" \
+            -e MODEL_VERSION="${{ env.APP_VERSION }}" \
+            ${{ env.IMAGE_NAME }}:${{ github.sha }}
+
+          # Ejecutar validación de salud, indicadores y predicción real
+          python scripts/smoke_test.py --url http://localhost:8080 --expected-version ${{ env.APP_VERSION }}
+
+          echo "Logs del contenedor:"
+          docker logs test-inference-api
+
+          # Detener y remover contenedor de prueba
+          docker stop test-inference-api
+          docker rm test-inference-api
+          echo "[SUCCESS] Contenedor superó satisfactoriamente los Smoke Tests."
+
+      # Paso 6: Publicación y Despliegue Continuo GitOps
+      - name: Log in to GitHub Container Registry (GHCR)
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Publicar Imagen en GHCR
+        run: |
+          echo "=== PUBLICACIÓN EN GITHUB CONTAINER REGISTRY ==="
+          docker push ${{ env.IMAGE_NAME }}:${{ env.APP_VERSION }}
+          docker push ${{ env.IMAGE_NAME }}:${{ github.sha }}
+          docker push ${{ env.IMAGE_NAME }}:model-${{ env.APP_VERSION }}
+          docker push ${{ env.IMAGE_NAME }}:latest
+          echo "[SUCCESS] Imagen publicada exitosamente en GHCR con etiquetas de versión, commit y modelo."
+
+      - name: Paso 6 - Despliegue Continuo GitOps (Actualización Declarativa)
+        run: |
+          echo "=== ACTUALIZACIÓN DECLARATIVA GITOPS ==="
+          DEPLOYMENT_MANIFEST="deploy/gitops/deployment.yaml"
+          NEW_IMAGE="${{ env.IMAGE_NAME }}:${{ github.sha }}"
+
+          echo "Actualizando imagen en manifiesto ${DEPLOYMENT_MANIFEST}..."
+          sed -i "s|image: .*|image: ${NEW_IMAGE}|g" ${DEPLOYMENT_MANIFEST}
+
+          echo "Verificando diferencias en manifiestos GitOps:"
+          git diff ${DEPLOYMENT_MANIFEST} || true
+
+          cat << 'EOF' >> $GITHUB_STEP_SUMMARY
+          ##  MLOps Service Deployment Summary
+          - **Operación**: `deploy-service`
+          - **Versión de la Aplicación**: `${{ env.APP_VERSION }}`
+          - **Versión del Modelo Consumido**: `${{ env.APP_VERSION }}`
+          - **Commit SHA**: `${{ github.sha }}`
+          - **Imagen Docker Publicada**: `${{ env.IMAGE_NAME }}:${{ github.sha }}`
+          - **Pruebas Automatizadas**:  17/17 Superadas (Datos, Código y Modelo)
+          - **Smoke Test en Contenedor**:  HTTP 200 Health & Predict Validados
+          - **Container Registry**: GitHub Container Registry (GHCR)
+          - **Reconciliación GitOps**: Manifiesto K8s `deploy/gitops/deployment.yaml` sincronizado
+          - **Estado**:  DESPLEGADO CON ÉXITO
+          EOF

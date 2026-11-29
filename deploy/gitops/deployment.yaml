@@ -1,0 +1,64 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: heart-disease-api
+  namespace: mlops-prod
+  labels:
+    app: heart-disease-api
+    tier: inference-service
+    standard: iso-iec-23053-2022
+spec:
+  replicas: 2
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+  selector:
+    matchLabels:
+      app: heart-disease-api
+  template:
+    metadata:
+      labels:
+        app: heart-disease-api
+        tier: inference-service
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 999
+        fsGroup: 999
+      containers:
+        - name: inference-api
+          image: ghcr.io/cardio-ai/heart-disease-api:1.0.0
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 80
+              name: http
+          resources:
+            requests:
+              cpu: "250m"
+              memory: "512Mi"
+            limits:
+              cpu: "1000m"
+              memory: "1Gi"
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: 80
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: 80
+            initialDelaySeconds: 10
+            periodSeconds: 15
+          env:
+            - name: MODEL_PATH
+              value: "/app/artifacts/modelo.pkl"
+            - name: APP_VERSION
+              value: "1.0.0"
+            - name: MODEL_VERSION
+              value: "1.0.0"
+            - name: MLFLOW_TRACKING_URI
+              value: "sqlite:////app/notebooks/mlflow.db"

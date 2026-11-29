@@ -1,0 +1,34 @@
+﻿[INFO] Iniciando Smoke Test sobre http://127.0.0.1:8000 (esperando hasta 30s a que el servicio esté listo)...
+[WAIT] Intento 1/15: servicio aún no responde (<urlopen error timed out>). Reintentando en 2s...
+[SUCCESS] Health check respondió HTTP 200 en el intento 2!
+[INFO] Respuesta de /health: {
+  "status": "healthy",
+  "mensaje": "API de predicci\u00f3n de riesgo de cardiopat\u00eda isqu\u00e9mica activa",
+  "estado": "online",
+  "model_path": "artifacts/modelo.pkl",
+  "app_version": "1.0.0",
+  "model_version": "1.0.0",
+  "mlflow_tracking_uri": "sqlite:///C:/Users/carlo/Documents/Egresado/maestria/QuintoCurso/fase3/fase3/notebooks/mlflow.db",
+  "mlflow_experiment": "Monitoreo_Inferencia_Heart_Disease",
+  "ejecuciones_acumuladas_hoy": 0,
+  "fecha": "2026-11-28"
+}
+[INFO] Versión detectada en contenedor: App=1.0.0, Modelo=1.0.0
+[SUCCESS] Endpoint /indicadores verificado exitosamente.
+[INFO] Respuesta de inferencia /predict: {
+  "prediccion": 1,
+  "riesgo": "Alto riesgo de enfermedad cardiaca",
+  "probabilidad": 0.96,
+  "id_ejecucion": "046f36e3-c2de-4060-b6e4-472d355aec5f",
+  "timestamp": "2026-11-28T21:58:11.879087",
+  "tiempo_ejecucion_ms": 11.137,
+  "alertas": {
+    "alerta_tiempo": false,
+    "alerta_outlier": false,
+    "alerta_volumen_diario": false,
+    "alerta_error": false
+  },
+  "outliers_detectados": []
+}
+[SUCCESS] Prueba de inferencia ejecutada con éxito (predicción válida y probabilidades calculadas).
+[SUCCESS] SMOKE TEST COMPLETADO SATISFACTORIAMENTE: Todos los endpoints y el modelo responden correctamente.

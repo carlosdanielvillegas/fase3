@@ -1,0 +1,31 @@
+{
+  "model_version": "1.0.0",
+  "artifact_name": "modelo.pkl",
+  "timestamp_utc": "2026-11-29T03:57:45.726033+00:00",
+  "commit_sha": "local-uncommitted",
+  "sha256_checksum": "3532640a27365f53d3780214acad151e24657a9bb327ad0eabd0902faee3ed75",
+  "file_size_bytes": 43058,
+  "framework": "scikit-learn",
+  "pipeline_steps": [
+    "scaler: StandardScaler",
+    "classifier: RandomForestClassifier"
+  ],
+  "expected_features": [
+    "age",
+    "sex",
+    "chest pain type",
+    "resting bp s",
+    "cholesterol",
+    "fasting blood sugar",
+    "resting ecg",
+    "max heart rate",
+    "exercise angina",
+    "oldpeak",
+    "ST slope"
+  ],
+  "target_classes": [
+    0,
+    1
+  ],
+  "validation_status": "PASSED"
+}
