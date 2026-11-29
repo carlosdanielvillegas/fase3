@@ -873,3 +873,4 @@ async def simulate_error():
             "error": str(exc),
             "mlflow_registered": bool(mlflow_registered)
         }
+        
