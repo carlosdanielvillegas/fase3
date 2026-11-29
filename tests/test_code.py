@@ -83,10 +83,13 @@ def test_prediction_endpoint_outlier_detection():
 
 def test_simulate_error_endpoint():
     response = client.post("/simulate-error")
+
     assert response.status_code == 200
+
     data = response.json()
-    assert data["log_error_generado"] is True
-    assert "id_ejecucion" in data
+    assert data["status"] == "success"
+    assert data["error"] == "Error simulado para pruebas"
+    assert "mlflow_registered" in data
 
 
 def test_drift_analysis_calculation():

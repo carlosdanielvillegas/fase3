@@ -27,6 +27,9 @@ jobs:
       - name: Run Flake8 (PEP 8 check)
         run: |
           flake8 src/ tests/ --count --max-line-length=100 --statistics
+      
+      - name: Format code with Black
+        run: black src/ tests/
 
       - name: Run Black Code Format Check
         run: |

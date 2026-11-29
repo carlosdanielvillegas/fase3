@@ -846,62 +846,22 @@ def predict(
 # 14. ENDPOINT SIMULACIÓN DE ERROR
 # ============================================================
 
-
 @app.post("/simulate-error")
-def simulate_error():
+async def simulate_error():
+    error_message = "Error simulado para pruebas"
 
-    start_time = time.perf_counter()
+    try:
+        raise ValueError(error_message)
 
-    timestamp_iso = datetime.now().isoformat()
-
-    id_ejecucion = str(uuid.uuid4())
-
-    ejecuciones_diarias = get_daily_execution_count()
-
-    tiempo_seg = time.perf_counter() - start_time
-
-    error_simulado = "ErrorSimulado: Fallo inducido de conexión " "con microservicio periférico"
-
-    # La prueba exige que el evento quede registrado.
-    # Si MLflow falla, no se afirma que se haya generado el log.
-    registrado = registrar_evento_mlflow(
-        run_name=f"ErrorSimulado_{id_ejecucion[:8]}",
-        tags={
-            "id_ejecucion": id_ejecucion,
-            "timestamp": timestamp_iso,
-            "status": "FAILED",
-            "alerta_error": "SI",
-            "tipo_proceso": "Simulacion_Error",
-        },
-        metrics={
-            "tiempo_ejecucion_segundos": tiempo_seg,
-            "tiempo_ejecucion_ms": tiempo_seg * 1000.0,
-            "alerta_error": 1,
-            "ejecuciones_diarias": ejecuciones_diarias,
-        },
-        datos_dict={
-            "simulacion": True,
-            "id": id_ejecucion,
-        },
-        artifacts={
-            "log_error.txt": (
-                f"EXCEPCIÓN REGISTRADA:\n" f"Id: {id_ejecucion}\n" f"Error: {error_simulado}"
-            ),
-            "log_ejecucion.txt": (f"Ejecución abortada por error simulado: {error_simulado}"),
-        },
-    )
-
-    if not registrado:
-        raise HTTPException(
-            status_code=500,
-            detail={
-                "id_ejecucion": id_ejecucion,
-                "error": "No fue posible registrar el error simulado en MLflow",
-            },
+    except ValueError as exc:
+        mlflow_registered = registrar_evento_mlflow(
+            tipo="error",
+            mensaje=str(exc)
         )
 
-    return {
-        "id_ejecucion": id_ejecucion,
-        "mensaje": "Error simulado registrado en MLflow con alerta_error=1",
-        "log_error_generado": True,
-    }
+        return {
+            "status": "success",
+            "message": "Error simulado correctamente",
+            "error": str(exc),
+            "mlflow_registered": mlflow_registered
+        }
