@@ -136,8 +136,6 @@ def ensure_mlflow():
     Comprueba que MLflow esté inicializado.
     Reintenta si la inicialización anterior falló.
     """
-    global MLFLOW_READY
-
     if not MLFLOW_READY:
         return initialize_mlflow()
 
