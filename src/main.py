@@ -1,8 +1,10 @@
 import os
 import time
 import uuid
+import sqlite3
 import traceback
 from datetime import datetime, date
+from pathlib import Path
 
 import joblib
 import pandas as pd
@@ -40,8 +42,28 @@ else:
 DB_PATH = os.path.join(BASE_DIR, "notebooks", "mlflow.db").replace("\\", "/")
 
 # Configuración de MLflow Tracking hacia sqlite:///notebooks/mlflow.db
-MLFLOW_TRACKING_URI = f"sqlite:///{DB_PATH}"
+MLFLOW_TRACKING_URI = os.getenv("MLFLOW_TRACKING_URI", f"sqlite:///{DB_PATH}")
 EXPERIMENT_NAME = "Monitoreo_Inferencia_Heart_Disease"
+
+# Sincronización portable de artifact_location en SQLite para Linux/Docker/Windows
+try:
+    _db_file = os.path.join(BASE_DIR, "notebooks", "mlflow.db")
+    if os.path.exists(_db_file):
+        _mlruns_base = Path(BASE_DIR) / "mlruns"
+        _mlruns_base.mkdir(parents=True, exist_ok=True)
+        with sqlite3.connect(_db_file) as _conn:
+            _rows = _conn.execute("SELECT experiment_id FROM experiments").fetchall()
+            for (_exp_id,) in _rows:
+                _exp_dir = _mlruns_base / str(_exp_id)
+                _exp_dir.mkdir(parents=True, exist_ok=True)
+                _conn.execute(
+                    "UPDATE experiments SET artifact_location = ? WHERE experiment_id = ?",
+                    (_exp_dir.resolve().as_uri(), _exp_id),
+                )
+            _conn.commit()
+except Exception as _e:
+    print(f"Aviso al sincronizar artifact_location en MLflow: {_e}")
+
 mlflow.set_tracking_uri(MLFLOW_TRACKING_URI)
 mlflow.set_experiment(EXPERIMENT_NAME)
 
