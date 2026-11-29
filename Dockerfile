@@ -3,7 +3,7 @@
 # Optimizado para MLOps, seguridad (non-root) y aprovechamiento de caché
 # =====================================================================
 
-FROM python:3.9-slim
+FROM python:3.11-slim
 
 # Evitar generación de bytecode y habilitar unbuffered logs
 ENV PYTHONDONTWRITEBYTECODE=1 \
