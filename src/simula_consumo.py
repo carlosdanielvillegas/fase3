@@ -1,17 +1,17 @@
 import os
 import sys
-import time
 
 BASE_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 if BASE_DIR not in sys.path:
     sys.path.insert(0, BASE_DIR)
 
-from src.main import predict, simulate_error
+from src.main import predict, simulate_error  # noqa: E402
+
 
 def ejecutar_caso(nombre_caso, params):
-    print(f"\n==================================================")
+    print("\n==================================================")
     print(f"-> EJECUTANDO: {nombre_caso}")
-    print(f"==================================================")
+    print("==================================================")
     data = predict(**params)
     print(f"Id Ejecucion       : {data.get('id_ejecucion')}")
     print(f"Timestamp          : {data.get('timestamp')}")
@@ -19,9 +19,10 @@ def ejecutar_caso(nombre_caso, params):
     print(f"Probabilidad Riesgo: {data.get('probabilidad'):.4f}")
     print(f"Tiempo Inferencia  : {data.get('tiempo_ejecucion_ms')} ms")
     print(f"Alertas Evaluadas  : {data.get('alertas')}")
-    if data.get('outliers_detectados'):
+    if data.get("outliers_detectados"):
         print(f"Outliers Detectados: {data.get('outliers_detectados')}")
     return data
+
 
 def ejecutar_simulaciones():
     print("Iniciando simulacion de consumo de API e instrumentacion MLflow...")
@@ -63,8 +64,8 @@ def ejecutar_simulaciones():
         "age": 58.0,
         "sex": 1,
         "chest_pain_type": 4,
-        "resting_bp_s": 240.0,       # Outlier (> 200 mm Hg)
-        "cholesterol": 780.0,        # Outlier (> 500 mg/dl)
+        "resting_bp_s": 240.0,  # Outlier (> 200 mm Hg)
+        "cholesterol": 780.0,  # Outlier (> 500 mg/dl)
         "fasting_blood_sugar": 1,
         "resting_ecg": 2,
         "max_heart_rate": 130.0,
@@ -75,9 +76,9 @@ def ejecutar_simulaciones():
     ejecutar_caso("Caso 3: Paciente con Outliers Clinicos (Activa alerta_outlier)", caso3)
 
     # Caso 4: Simulacion de Error de Proceso
-    print(f"\n==================================================")
-    print(f"-> EJECUTANDO: Caso 4: Simulacion de Proceso con Error (alerta_error)")
-    print(f"==================================================")
+    print("\n==================================================")
+    print("-> EJECUTANDO: Caso 4: Simulacion de Proceso con Error (alerta_error)")
+    print("==================================================")
     res_err = simulate_error()
     print("Respuesta de error simulado registrado en MLflow:", res_err)
 
@@ -87,6 +88,7 @@ def ejecutar_simulaciones():
     print("Para abrir el Dashboard de Monitoreo en MLflow:")
     print("  mlflow ui --backend-store-uri sqlite:///notebooks/mlflow.db")
     print("==================================================")
+
 
 if __name__ == "__main__":
     ejecutar_simulaciones()
