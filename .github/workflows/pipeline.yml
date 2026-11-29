@@ -61,6 +61,44 @@ jobs:
     steps:
       - name: Checkout Code
         uses: actions/checkout@v4
+      
+      - name: Download Model Artifact from GitHub Releases
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+
+          echo "=== RECUPERACIÓN DEL MODELO ==="
+
+          # Obtener la versión definida en pyproject.toml
+          MODEL_VERSION=$(python -c '
+          import tomllib
+          with open("pyproject.toml", "rb") as f:
+              print(tomllib.load(f)["project"]["version"])
+          ')
+
+          TAG_NAME="v${MODEL_VERSION}"
+
+          mkdir -p artifacts
+
+          echo "Descargando modelo de la release ${TAG_NAME}..."
+
+          gh release download "${TAG_NAME}" \
+            --repo "${GITHUB_REPOSITORY}" \
+            --pattern "modelo.pkl" \
+            --pattern "metadata.json" \
+            --pattern "modelo.pkl.sha256" \
+            --dir artifacts/
+
+          # Validar que el modelo existe y no está vacío
+          test -s artifacts/modelo.pkl || {
+            echo "[ERROR] No se encontró artifacts/modelo.pkl"
+            exit 1
+          }
+
+          echo "[SUCCESS] Modelo recuperado correctamente."
+
+          ls -lh artifacts/
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v2

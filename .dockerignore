@@ -44,8 +44,6 @@ ENV/
 # Modelos y datasets de desarrollo local
 # NOTA: En la construcción de la imagen de producción, el modelo se incorpora
 # EXCLUSIVAMENTE a través de artifacts/ tras ser descargado y verificado desde el registry
-pkl/
-resources/pkl/
 resources/archiv52e/
 
 # MLflow local runs y notebooks de experimentación
