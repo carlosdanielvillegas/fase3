@@ -1,4 +1,4 @@
-[tool.poetry]
+[project]
 name = "heart-disease-mlops"
 version = "1.0.0"
 description = "Sistema de inferencia y monitoreo de riesgo cardiovascular alineado con ISO/IEC 23053:2022"
