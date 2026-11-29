@@ -854,14 +854,22 @@ async def simulate_error():
         raise ValueError(error_message)
 
     except ValueError as exc:
-        mlflow_registered = registrar_evento_mlflow(
-            tipo="error",
-            mensaje=str(exc)
-        )
+        try:
+            mlflow_registered = registrar_evento_mlflow(
+                "simulate_error",
+                {"error": str(exc)},
+                {}
+            )
+        except Exception as mlflow_error:
+            logger.error(
+                "Error al registrar fallo en MLflow: %s",
+                mlflow_error
+            )
+            mlflow_registered = False
 
         return {
             "status": "success",
             "message": "Error simulado correctamente",
             "error": str(exc),
-            "mlflow_registered": mlflow_registered
+            "mlflow_registered": bool(mlflow_registered)
         }
