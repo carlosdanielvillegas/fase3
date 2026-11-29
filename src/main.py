@@ -1,4 +1,3 @@
-
 import os
 import time
 import uuid
@@ -45,20 +44,14 @@ MODEL_CANDIDATES = [
 ]
 
 MODEL_PATH = next(
-    (
-        path.resolve()
-        for path in MODEL_CANDIDATES
-        if path is not None and path.is_file()
-    ),
+    (path.resolve() for path in MODEL_CANDIDATES if path is not None and path.is_file()),
     None,
 )
 
 if MODEL_PATH is None:
     raise FileNotFoundError(
         "No se encontró el modelo. Rutas revisadas: "
-        + ", ".join(
-            str(path) for path in MODEL_CANDIDATES if path is not None
-        )
+        + ", ".join(str(path) for path in MODEL_CANDIDATES if path is not None)
     )
 
 logger.info("Cargando modelo desde: %s", MODEL_PATH)
@@ -124,9 +117,7 @@ def initialize_mlflow():
     except Exception:
         MLFLOW_READY = False
 
-        logger.exception(
-            "No fue posible inicializar MLflow"
-        )
+        logger.exception("No fue posible inicializar MLflow")
 
         return False
 
@@ -162,9 +153,7 @@ def registrar_evento_mlflow(
     No propaga excepciones al proceso de inferencia.
     """
     if not ensure_mlflow():
-        logger.error(
-            "No se registró la ejecución porque MLflow no está disponible"
-        )
+        logger.error("No se registró la ejecución porque MLflow no está disponible")
         return False
 
     try:
@@ -327,6 +316,7 @@ def get_daily_execution_count() -> int:
 # 8. DETECCIÓN DE OUTLIERS
 # ============================================================
 
+
 def check_outliers(data_dict: dict) -> tuple:
     """
     Detecta valores fuera de los límites clínicos definidos.
@@ -344,17 +334,14 @@ def check_outliers(data_dict: dict) -> tuple:
             val_num = float(val)
 
         except (ValueError, TypeError):
-            reasons.append(
-                f"{var}='{val}' no es un valor numérico válido"
-            )
+            reasons.append(f"{var}='{val}' no es un valor numérico válido")
             continue
 
         if "valid" in rules:
 
             if val_num != int(val_num) or int(val_num) not in rules["valid"]:
                 reasons.append(
-                    f"{var}={val_num} fuera de categorías esperadas "
-                    f"{rules['valid']}"
+                    f"{var}={val_num} fuera de categorías esperadas " f"{rules['valid']}"
                 )
 
         if "min" in rules and val_num < rules["min"]:
@@ -377,6 +364,7 @@ def check_outliers(data_dict: dict) -> tuple:
 # ============================================================
 # 9. GENERACIÓN DE LOGS
 # ============================================================
+
 
 def generar_log_texto(
     id_ejecucion,
@@ -455,6 +443,7 @@ def generar_log_texto(
 # 10. REGISTRO DE ERRORES
 # ============================================================
 
+
 def registrar_error_mlflow(
     error,
     id_ejecucion,
@@ -496,9 +485,7 @@ def registrar_error_mlflow(
         datos_dict=datos_dict,
         artifacts={
             "log_error.txt": log_error_completo,
-            "log_ejecucion.txt": (
-                f"Fallo en ejecución {id_ejecucion}: {str(error)}"
-            ),
+            "log_ejecucion.txt": (f"Fallo en ejecución {id_ejecucion}: {str(error)}"),
         },
     )
 
@@ -506,6 +493,7 @@ def registrar_error_mlflow(
 # ============================================================
 # 11. ENDPOINT HEALTH Y STATUS
 # ============================================================
+
 
 @app.get("/health")
 @app.get("/status")
@@ -529,6 +517,7 @@ def status():
 # 12. ENDPOINT INDICADORES
 # ============================================================
 
+
 @app.get("/indicadores")
 def get_indicadores():
 
@@ -540,9 +529,7 @@ def get_indicadores():
             "Recall": (
                 "Proporción de casos reales de alto riesgo detectados correctamente por el modelo."
             ),
-            "F1_Score": (
-                "Media armónica balanceada entre Precision y Recall."
-            ),
+            "F1_Score": ("Media armónica balanceada entre Precision y Recall."),
             "Curva_AUC_ROC": (
                 "Medida de la capacidad discriminativa del modelo binario a través de "
                 "múltiples umbrales."
@@ -567,15 +554,13 @@ def get_indicadores():
         ],
         "alertas_inteligentes": {
             "Tiempo": (
-                f"Se activa si la latencia supera "
-                f"{UMBRAL_TIEMPO_ALERTA_SEG * 1000} ms."
+                f"Se activa si la latencia supera " f"{UMBRAL_TIEMPO_ALERTA_SEG * 1000} ms."
             ),
             "Datos_outliers": (
                 "Se activa si los valores no cumplen con límites fisiológicos plausibles."
             ),
             "Numero_ejecuciones_diarias": (
-                f"Se activa si el volumen diario supera "
-                f"{UMBRAL_VOLUMEN_DIARIO} solicitudes."
+                f"Se activa si el volumen diario supera " f"{UMBRAL_VOLUMEN_DIARIO} solicitudes."
             ),
             "Alerta_errores": (
                 "Se activa ante fallos de formato, modelo o recursos (status=FAILED)."
@@ -587,6 +572,7 @@ def get_indicadores():
 # ============================================================
 # 13. ENDPOINT PREDICT
 # ============================================================
+
 
 @app.post("/predict")
 def predict(
@@ -667,9 +653,7 @@ def predict(
         clases = list(modelo.classes_)
 
         if 1 not in clases or 0 not in clases:
-            raise ValueError(
-                f"El modelo no contiene las clases binarias esperadas: {clases}"
-            )
+            raise ValueError(f"El modelo no contiene las clases binarias esperadas: {clases}")
 
         indice_alto = clases.index(1)
         indice_bajo = clases.index(0)
@@ -696,15 +680,11 @@ def predict(
         # 5. Alertas inteligentes
         # ----------------------------------------------------
 
-        alerta_tiempo = int(
-            tiempo_seg > UMBRAL_TIEMPO_ALERTA_SEG
-        )
+        alerta_tiempo = int(tiempo_seg > UMBRAL_TIEMPO_ALERTA_SEG)
 
         alerta_outlier = int(is_outlier)
 
-        alerta_volumen_diario = int(
-            ejecuciones_diarias > UMBRAL_VOLUMEN_DIARIO
-        )
+        alerta_volumen_diario = int(ejecuciones_diarias > UMBRAL_VOLUMEN_DIARIO)
 
         alerta_error = 0
 
@@ -729,10 +709,7 @@ def predict(
             outliers_reasons=outlier_reasons,
         )
 
-        log_error_texto = (
-            "null\n"
-            "Sin errores ni excepciones registradas durante la ejecución."
-        )
+        log_error_texto = "null\n" "Sin errores ni excepciones registradas durante la ejecución."
 
         resumen_prediccion = {
             "id_ejecucion": id_ejecucion,
@@ -766,9 +743,7 @@ def predict(
                 "alerta_tiempo": "SI" if alerta_tiempo else "NO",
                 "alerta_outlier": "SI" if alerta_outlier else "NO",
                 "alerta_error": "NO",
-                "alerta_volumen": (
-                    "SI" if alerta_volumen_diario else "NO"
-                ),
+                "alerta_volumen": ("SI" if alerta_volumen_diario else "NO"),
                 "tipo_proceso": "Inferencia_Online",
             },
             params={
@@ -871,6 +846,7 @@ def predict(
 # 14. ENDPOINT SIMULACIÓN DE ERROR
 # ============================================================
 
+
 @app.post("/simulate-error")
 def simulate_error():
 
@@ -884,10 +860,7 @@ def simulate_error():
 
     tiempo_seg = time.perf_counter() - start_time
 
-    error_simulado = (
-        "ErrorSimulado: Fallo inducido de conexión "
-        "con microservicio periférico"
-    )
+    error_simulado = "ErrorSimulado: Fallo inducido de conexión " "con microservicio periférico"
 
     # La prueba exige que el evento quede registrado.
     # Si MLflow falla, no se afirma que se haya generado el log.
@@ -912,13 +885,9 @@ def simulate_error():
         },
         artifacts={
             "log_error.txt": (
-                f"EXCEPCIÓN REGISTRADA:\n"
-                f"Id: {id_ejecucion}\n"
-                f"Error: {error_simulado}"
+                f"EXCEPCIÓN REGISTRADA:\n" f"Id: {id_ejecucion}\n" f"Error: {error_simulado}"
             ),
-            "log_ejecucion.txt": (
-                f"Ejecución abortada por error simulado: {error_simulado}"
-            ),
+            "log_ejecucion.txt": (f"Ejecución abortada por error simulado: {error_simulado}"),
         },
     )
 
