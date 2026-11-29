@@ -64,8 +64,15 @@ try:
 except Exception as _e:
     print(f"Aviso al sincronizar artifact_location en MLflow: {_e}")
 
-mlflow.set_tracking_uri(MLFLOW_TRACKING_URI)
-mlflow.set_experiment(EXPERIMENT_NAME)
+EXPERIMENT_NAME = os.getenv(
+    "MLFLOW_EXPERIMENT_NAME",
+    "Heart Disease Prediction"
+)
+
+
+def initialize_mlflow():
+    """Inicializa MLflow cuando la aplicación lo necesita."""
+    mlflow.set_experiment(EXPERIMENT_NAME)
 
 # Carga del modelo serializado
 if not os.path.exists(MODEL_PATH):
